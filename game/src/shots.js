@@ -45,7 +45,7 @@ export const SHOT_SPECS = {
       ballInPlay: true,
       plungerCharge: 0,
       onRamp: false,
-      ball: { x: -1.12, y: PHYSICS.ballRadius, z: 0.72, vx: -3.2, vz: 5.2 },
+      ball: { x: -0.10, y: PHYSICS.ballRadius, z: 2.48, vx: 0.7, vz: 4.4 },
       vortex: {
         active: false,
         status: 'FEEDING',

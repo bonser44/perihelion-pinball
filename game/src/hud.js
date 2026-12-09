@@ -150,6 +150,32 @@ export function createHud(callbacks = {}) {
       if (el.popupsLayer.childElementCount > 0) el.popupsLayer.innerHTML = '';
       return;
     }
+    const isNarrow = window.innerWidth <= 820;
+    if (isNarrow) {
+      // Dock mobile popups into the unobstructed band strictly below both side wings and above bottom controls
+      let safeTop = 432;
+      const wings = document.querySelectorAll('.wing');
+      let maxWingBottom = 0;
+      for (const w of wings) {
+        const r = w.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > maxWingBottom) maxWingBottom = r.bottom;
+      }
+      const bottomBar = document.querySelector('.bottom-bar');
+      const bottomLimit = bottomBar ? bottomBar.getBoundingClientRect().top - 64 : window.innerHeight - 160;
+      if (maxWingBottom > 0) {
+        safeTop = Math.min(Math.max(120, bottomLimit), Math.ceil(maxWingBottom) + 10);
+      }
+      el.popupsLayer.style.top = `${safeTop}px`;
+      let html = '';
+      for (let i = 0; i < projectedPopups.length; i++) {
+        const p = projectedPopups[i];
+        const cls = p.big ? 'float-popup big' : 'float-popup';
+        html += `<div class="${cls}" style="color:${p.color};opacity:${p.alpha.toFixed(2)}">${p.text}</div>`;
+      }
+      el.popupsLayer.innerHTML = html;
+      return;
+    }
+    if (el.popupsLayer.style.top) el.popupsLayer.style.top = '';
     // Keep floating popups clear of top header (y >= 16%) and bottom controls (y <= 85%)
     let html = '';
     for (let i = 0; i < projectedPopups.length; i++) {

@@ -964,28 +964,62 @@ export function createScene3D(canvas, options = {}) {
   tableGroup.add(skillBandMesh);
 
   // =========================================================================
-  // CHROME STEEL PINBALL + CYAN HALO + 16-SEGMENT MOTION TRAIL
+  // HIGH-CONTRAST SOLAR CHROME-GOLD PINBALL + DARK-RIM HALO + COMET TRAIL
   // =========================================================================
   const ballMat = new THREE.MeshStandardMaterial({
-    color: 0xf0f6ff,
-    metalness: 0.92,
-    roughness: 0.08,
-    emissive: 0x44a2e8,
-    emissiveIntensity: 0.65,
-    envMapIntensity: 2.0,
+    color: 0xffdf7a,
+    metalness: 0.88,
+    roughness: 0.14,
+    emissive: 0xd98200,
+    emissiveIntensity: 0.28,
+    envMapIntensity: 2.1,
   });
-  const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(PHYSICS.ballRadius * 1.22, 28, 20), ballMat);
+  const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(PHYSICS.ballRadius * 1.42, 28, 20), ballMat);
   ballMesh.castShadow = true;
   ballMesh.position.set(TABLE.plungerX, PHYSICS.ballRadius, TABLE.plungerRestZ);
   tableGroup.add(ballMesh);
 
-  // Crisp glowing cyan ring directly below ball for instant readability at 768x480
+  // Dark contact shadow + crisp solar-gold halo ring in 1 texture (0 extra draw calls)
+  const makeBallHaloTexture = () => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const cx = 64;
+    const cy = 64;
+    // Controlled warm solar aura (stays crisp under UnrealBloomPass)
+    const outer = ctx.createRadialGradient(cx, cy, 26, cx, cy, 62);
+    outer.addColorStop(0.0, 'rgba(255, 196, 40, 0.0)');
+    outer.addColorStop(0.44, 'rgba(255, 204, 56, 0.72)');
+    outer.addColorStop(0.64, 'rgba(255, 136, 18, 0.36)');
+    outer.addColorStop(1.0, 'rgba(255, 96, 0, 0.0)');
+    ctx.fillStyle = outer;
+    ctx.fillRect(0, 0, 128, 128);
+    // Crisp dark contact rim so the 3D sphere silhouette pops even over bright Vortex rings
+    const inner = ctx.createRadialGradient(cx, cy, 0, cx, cy, 34);
+    inner.addColorStop(0.0, 'rgba(4, 6, 18, 0.94)');
+    inner.addColorStop(0.78, 'rgba(4, 6, 18, 0.88)');
+    inner.addColorStop(1.0, 'rgba(4, 6, 18, 0.0)');
+    ctx.fillStyle = inner;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+    ctx.fill();
+    // Crisp gold locator ring
+    ctx.strokeStyle = '#ffcf40';
+    ctx.lineWidth = 4.0;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+    ctx.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
   const ballHalo = new THREE.Mesh(
-    new THREE.RingGeometry(PHYSICS.ballRadius * 1.22, PHYSICS.ballRadius * 2.05, 28),
+    new THREE.PlaneGeometry(PHYSICS.ballRadius * 5.0, PHYSICS.ballRadius * 5.0),
     new THREE.MeshBasicMaterial({
-      color: 0x00f0ff,
+      map: makeBallHaloTexture(),
       transparent: true,
-      opacity: 0.90,
+      opacity: 0.92,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
@@ -994,26 +1028,26 @@ export function createScene3D(canvas, options = {}) {
   ballHalo.position.set(TABLE.plungerX, 0.022, TABLE.plungerRestZ);
   tableGroup.add(ballHalo);
 
-  const ballLight = new THREE.PointLight(0x55e8ff, 1.1, 2.0, 2.0);
+  const ballLight = new THREE.PointLight(0xffcc44, 0.95, 2.0, 2.0);
   ballLight.position.set(TABLE.plungerX, 0.35, TABLE.plungerRestZ);
   tableGroup.add(ballLight);
 
   // Ball trail via single InstancedMesh (1 draw call for all 16 tapered comet segments!)
   const TRAIL_LEN = 16;
-  const trailGeom = new THREE.SphereGeometry(PHYSICS.ballRadius * 0.98, 12, 10);
+  const trailGeom = new THREE.SphereGeometry(PHYSICS.ballRadius * 1.04, 12, 10);
   const trailMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.74,
+    opacity: 0.82,
     depthWrite: false,
   });
   const trailInstanced = new THREE.InstancedMesh(trailGeom, trailMat, TRAIL_LEN);
   const trailDummy = new THREE.Object3D();
-  const cCyan = new THREE.Color(0x66f6ff);
-  const cMid = new THREE.Color(0x00b8ff);
+  const cGold = new THREE.Color(0xffe575);
+  const cOrange = new THREE.Color(0xff7b1c);
   const cMag = new THREE.Color(0xff2ec4);
   for (let i = 0; i < TRAIL_LEN; i++) {
-    const col = i < 5 ? cCyan : (i < 10 ? cMid : cMag);
+    const col = i < 5 ? cGold : (i < 10 ? cOrange : cMag);
     trailInstanced.setColorAt(i, col);
     trailDummy.position.set(0, -10, 0);
     trailDummy.scale.setScalar(0.001);
