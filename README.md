@@ -1,5 +1,9 @@
 # NEON VORTEX — 3D Pinball
 
+[![make.fun · best-pinball-game-20261208-1600](https://make.fun/badge/best-pinball-game-20261208-1600.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+[![rank](https://make.fun/badge/best-pinball-game-20261208-1600/bonser44/perihelion-pinball/rank.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+[![reward](https://make.fun/badge/best-pinball-game-20261208-1600/bonser44/perihelion-pinball/reward.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+
 > **Feed the Vortex: every orbit doubles your combo — escape the spin to bank it.**
 
 An original, offline-first 3D Neon Synthwave arcade pinball game built with **Three.js 0.186.1**, **cannon-es 0.20.0**, Blender 5.2.5 LTS Cycles-baked PBR textures, WebGL 2.0 post-processing (`EffectComposer`, `UnrealBloomPass`, `SMAAPass`, `OutputPass`), and procedural WebAudio SFX + Synthwave BGM.
@@ -15,7 +19,6 @@ An original, offline-first 3D Neon Synthwave arcade pinball game built with **Th
 - **Corrected Prize Pool:** **$236.20** (grows with $1 USDC entry fees; 1st **$47.69**, 2nd **$26.99**, 3rd **$18.89**), **50 paid places**
 - **Realistic Target:** **Top 10** (Top 10 entries are playable live on makefun.gg)
 - **Submission Quota:** Official `competition.yaml` / `RULES.txt` allows max **10/day** (UTC) and **20 total** (`Force_Last`); planned conservatively at **6/day** to iterate safely toward deadline (**2026-12-11 23:00 WIB**).
-- **Pre-submit GitHub Reminder:** Before final GitHub submission on the freshly created post-opening repository, add the three live make.fun competition/rank/reward badges (with exact `<owner>/<repo>`, no template placeholders) and set GitHub About website + `makefun` topic per `RULES.txt`.
 
 ---
 
