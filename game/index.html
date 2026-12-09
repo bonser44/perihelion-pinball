@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>NEON VORTEX — 3D Pinball</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.min.js",
+      "three/addons/": "./vendor/three/addons/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #05060f;
+      --panel: rgba(9, 13, 34, 0.88);
+      --border: rgba(0, 229, 255, 0.36);
+      --border-mag: rgba(255, 30, 200, 0.45);
+      --cyan: #00e5ff;
+      --magenta: #ff2ec4;
+      --orange: #ff7b1c;
+      --gold: #ffd23f;
+      --red: #ff3b4e;
+      --text: #fff7e6;
+      --muted: #9eb0d8;
+      --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      touch-action: none;
+    }
+
+    #hud-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    /* Top-Center Scoreboard: compact, crisp, zero overlap over table arch */
+    .top-scoreboard {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: linear-gradient(180deg, rgba(10, 14, 38, 0.92), rgba(8, 10, 28, 0.78));
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 6px 26px 7px;
+      box-shadow: 0 0 24px rgba(0, 229, 255, 0.22), inset 0 0 14px rgba(255, 30, 200, 0.12);
+      min-width: 440px;
+      max-width: calc(100vw - 24px);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      line-height: 1;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.22em;
+      background: linear-gradient(90deg, var(--cyan), #ffffff 48%, var(--magenta));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 14px rgba(0, 229, 255, 0.45);
+    }
+
+    .score-main {
+      font-size: 56px;
+      font-weight: 900;
+      line-height: 0.98;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      color: #fffaf0;
+      text-shadow: 0 0 18px rgba(0, 229, 255, 0.55), 0 2px 0 rgba(0, 0, 0, 0.85);
+    }
+
+    .meta-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta-jackpot {
+      color: var(--gold);
+      text-shadow: 0 0 10px rgba(255, 210, 63, 0.55);
+    }
+
+    .meta-best {
+      color: #cfe6ff;
+    }
+
+    .combo-banner {
+      position: absolute;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 20px;
+      border-radius: 10px;
+      background: rgba(12, 8, 32, 0.90);
+      border: 1.5px solid var(--gold);
+      box-shadow: 0 0 22px rgba(255, 210, 63, 0.45);
+      white-space: nowrap;
+      z-index: 14;
+    }
+
+    .combo-banner.visible {
+      display: flex;
+    }
+
+    .combo-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      text-shadow: 0 0 12px rgba(255, 190, 40, 0.8);
+    }
+
+    .combo-sub {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+    }
+
+    /* Side HUD Wings */
+    .wing {
+      position: absolute;
+      top: 112px;
+      width: 264px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wing-left {
+      left: 16px;
+    }
+
+    .wing-right {
+      right: 16px;
+    }
+
+    .hud-card {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+    }
+
+    .card-label {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .ball-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+
+    .ball-label {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: var(--text);
+    }
+
+    .ball-icons {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .ball-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .ball-dot.active {
+      background: radial-gradient(circle at 35% 32%, #fff8d6, var(--gold) 55%, #b86a00 100%);
+      box-shadow: 0 0 10px rgba(255, 210, 63, 0.85);
+      border: 1.5px solid #fff3c0;
+    }
+
+    .ball-dot.used {
+      background: rgba(16, 22, 46, 0.6);
+      border: 2px solid #495a88;
+    }
+
+    .mult-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-top: 2px;
+    }
+
+    .mult-value {
+      font-size: 46px;
+      font-weight: 900;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mult-value.tier-base {
+      color: #e8f2ff;
+    }
+
+    .mult-value.tier-orange {
+      color: var(--orange);
+      text-shadow: 0 0 14px rgba(255, 123, 28, 0.75);
+    }
+
+    .mult-value.tier-gold {
+      color: var(--gold);
+      text-shadow: 0 0 18px rgba(255, 210, 63, 0.9), 0 0 6px #ffffff;
+    }
+
+    .mult-cap {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--cyan);
+      letter-spacing: 0.08em;
+    }
+
+    /* Central Vortex HUD Card */
+    .vortex-card {
+      border-color: rgba(255, 46, 196, 0.62);
+      background: linear-gradient(160deg, rgba(16, 12, 46, 0.92), rgba(9, 16, 38, 0.90));
+      box-shadow: 0 0 18px rgba(255, 46, 196, 0.22);
+    }
+
+    .vortex-card.st-feeding {
+      border-color: var(--cyan);
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.42);
+    }
+
+    .vortex-card.st-banked {
+      border-color: var(--gold);
+      box-shadow: 0 0 24px rgba(255, 210, 63, 0.55);
+    }
+
+    .vortex-card.st-overload {
+      border-color: var(--red);
+      box-shadow: 0 0 24px rgba(255, 59, 78, 0.65);
+    }
+
+    .vortex-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .vortex-title {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: var(--cyan);
+      text-shadow: 0 0 10px rgba(0, 229, 255, 0.65);
+    }
+
+    .vortex-pill {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(0, 229, 255, 0.16);
+      color: var(--cyan);
+      border: 1px solid rgba(0, 229, 255, 0.5);
+    }
+
+    .vortex-pill.st-feeding {
+      background: rgba(0, 229, 255, 0.25);
+      color: #ffffff;
+      border-color: var(--cyan);
+    }
+
+    .vortex-pill.st-banked {
+      background: rgba(255, 210, 63, 0.26);
+      color: var(--gold);
+      border-color: var(--gold);
+    }
+
+    .vortex-pill.st-overload {
+      background: rgba(255, 59, 78, 0.30);
+      color: #ff99a2;
+      border-color: var(--red);
+    }
+
+    .vortex-orbits-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+    }
+
+    .vortex-orbits-txt {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .vortex-pips {
+      display: flex;
+      gap: 6px;
+    }
+
+    .v-pip {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #17203d;
+      border: 1.5px solid #3f5285;
+    }
+
+    .v-pip.lit {
+      background: var(--cyan);
+      border-color: #ffffff;
+      box-shadow: 0 0 10px var(--cyan);
+    }
+
+    .v-pip.danger {
+      border-color: rgba(255, 59, 78, 0.7);
+    }
+
+    .v-pip.danger.lit {
+      background: var(--red);
+      box-shadow: 0 0 10px var(--red);
+    }
+
+    .vortex-callout {
+      margin-top: 7px;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .vortex-callout.banked {
+      font-size: 19px;
+      color: var(--gold);
+      text-shadow: 0 0 12px rgba(255, 210, 63, 0.8);
+    }
+
+    .vortex-callout.feeding {
+      color: var(--cyan);
+    }
+
+    .vortex-callout.overload {
+      font-size: 17px;
+      color: var(--red);
+      text-shadow: 0 0 10px rgba(255, 59, 78, 0.8);
+    }
+
+    .tilt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+
+    .tilt-ok {
+      color: #46f7a8;
+    }
+
+    /* Right Wing Mode Bars */
+    .mode-card {
+      padding: 10px 13px;
+    }
+
+    .mode-card.active {
+      border-color: var(--gold);
+      box-shadow: 0 0 18px rgba(255, 210, 63, 0.32);
+    }
+
+    .mode-name {
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: var(--text);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mode-card.active .mode-name {
+      color: var(--gold);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 5px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 5px;
+      transition: width 0.08s linear;
+    }
+
+    .bar-fill.gold {
+      background: linear-gradient(90deg, var(--orange), var(--gold));
+      box-shadow: 0 0 8px var(--gold);
+    }
+
+    .bar-fill.cyan {
+      background: linear-gradient(90deg, #0099ff, var(--cyan));
+      box-shadow: 0 0 8px var(--cyan);
+    }
+
+    .status-chips {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .status-chip {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .status-chip.lit {
+      color: var(--cyan);
+      text-shadow: 0 0 8px rgba(0, 229, 255, 0.65);
+    }
+
+    /* Plunger Skill-Shot Power Meter */
+    .plunger-card {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      border-color: rgba(255, 210, 63, 0.68);
+      box-shadow: 0 0 18px rgba(255, 180, 0, 0.30);
+    }
+
+    .plunger-card.visible {
+      display: flex;
+    }
+
+    .plunger-card.skill-lit {
+      border-color: var(--gold);
+      box-shadow: 0 0 26px rgba(255, 210, 63, 0.68);
+    }
+
+    .plunger-tube {
+      position: relative;
+      width: 26px;
+      height: 112px;
+      border-radius: 8px;
+      background: rgba(4, 8, 22, 0.92);
+      border: 1.5px solid #455686;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .plunger-skill-band {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 78%;
+      height: 14%;
+      background: rgba(255, 210, 63, 0.38);
+      border-top: 2px solid var(--gold);
+      border-bottom: 2px solid var(--gold);
+      z-index: 2;
+    }
+
+    .plunger-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: linear-gradient(0deg, #ff5500, #ffae00 72%, #fff29a);
+      box-shadow: 0 0 12px rgba(255, 174, 0, 0.85);
+      z-index: 1;
+    }
+
+    .plunger-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .plunger-tag {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--gold);
+      letter-spacing: 0.05em;
+    }
+
+    .plunger-hint {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    /* Telemetry Box */
+    .perf-card {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .perf-val {
+      color: var(--cyan);
+      font-weight: 800;
+    }
+
+    /* Bottom Controls & Action Buttons */
+    .bottom-bar {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .controls-group, .actions-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+
+    .hud-btn {
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text);
+      background: rgba(11, 16, 40, 0.90);
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, transform 0.08s;
+      touch-action: manipulation;
+    }
+
+    .hud-btn:hover {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: var(--cyan);
+    }
+
+    .hud-btn.active, .hud-btn:active {
+      background: rgba(0, 229, 255, 0.32);
+      border-color: #ffffff;
+      transform: scale(0.97);
+    }
+
+    .hud-btn.key-accent {
+      border-color: rgba(255, 46, 196, 0.55);
+    }
+
+    .hud-btn.launch-accent {
+      border-color: rgba(255, 210, 63, 0.7);
+      color: var(--gold);
+    }
+
+    /* 3D-Projected Floating Score Popups */
+    #floating-popups {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 12;
+    }
+
+    .float-popup {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 12px currentColor;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .float-popup.big {
+      font-size: 21px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(7, 10, 28, 0.78);
+      border: 1.5px solid currentColor;
+    }
+
+    /* Modal Overlays (Title, Pause, Ball Lost, Game Over) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 6, 18, 0.40);
+      z-index: 30;
+      pointer-events: auto;
+      padding: 16px;
+    }
+
+    .overlay.visible {
+      display: flex;
+    }
+
+    .overlay.overlay-over-pos {
+      align-items: flex-start;
+      padding-top: 132px;
+      background: rgba(4, 6, 18, 0.24);
+    }
+
+    .overlay-passive {
+      pointer-events: none;
+      background: transparent;
+    }
+
+    .modal-card {
+      width: min(560px, 100%);
+      background: linear-gradient(165deg, rgba(12, 16, 44, 0.95), rgba(8, 10, 28, 0.94));
+      border: 2px solid var(--cyan);
+      border-radius: 18px;
+      padding: 26px 28px;
+      text-align: center;
+      box-shadow: 0 0 42px rgba(0, 229, 255, 0.32), 0 0 22px rgba(255, 30, 200, 0.22);
+    }
+
+    .modal-card.compact-over {
+      width: min(410px, 100%);
+      padding: 18px 24px 20px;
+      background: linear-gradient(165deg, rgba(10, 12, 34, 0.88), rgba(6, 8, 22, 0.88));
+      border-color: var(--magenta);
+      box-shadow: 0 0 34px rgba(255, 30, 200, 0.38);
+    }
+
+    .modal-title {
+      font-size: 46px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      background: linear-gradient(90deg, var(--cyan), #ffffff 50%, var(--magenta));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      line-height: 1.05;
+    }
+
+    .modal-hook {
+      margin-top: 12px;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--gold);
+      line-height: 1.38;
+      text-shadow: 0 0 10px rgba(255, 210, 63, 0.35);
+    }
+
+    .modal-inventory {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(0, 229, 255, 0.08);
+      border: 1px solid rgba(0, 229, 255, 0.32);
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #d6f4ff;
+      line-height: 1.5;
+    }
+
+    .modal-controls-hint {
+      margin-top: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .modal-actions {
+      margin-top: 18px;
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .primary-btn {
+      font-family: var(--font);
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #050816;
+      background: linear-gradient(90deg, var(--cyan), #69f8ff);
+      border: none;
+      border-radius: 10px;
+      padding: 12px 28px;
+      cursor: pointer;
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.55);
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .secondary-btn {
+      font-family: var(--font);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--text);
+      background: rgba(255, 46, 196, 0.18);
+      border: 1.5px solid var(--magenta);
+      border-radius: 10px;
+      padding: 11px 22px;
+      cursor: pointer;
+    }
+
+    .audio-panel {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(8, 12, 30, 0.72);
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      text-align: left;
+    }
+
+    .audio-toggle-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .audio-slider-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 40px;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .audio-slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .audio-vol-val {
+      text-align: right;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .over-stats {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .over-score-val {
+      font-size: 52px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow: 0 0 18px rgba(0, 229, 255, 0.65);
+      line-height: 1.05;
+    }
+
+    .over-best-row {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--gold);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .new-best-badge {
+      display: none;
+      margin: 4px auto 0;
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(255, 210, 63, 0.22);
+      border: 1.5px solid var(--gold);
+      color: var(--gold);
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+    }
+
+    .new-best-badge.visible {
+      display: inline-block;
+    }
+
+    .ball-lost-toast {
+      background: rgba(12, 14, 38, 0.90);
+      border: 2px solid var(--orange);
+      border-radius: 14px;
+      padding: 14px 28px;
+      text-align: center;
+      box-shadow: 0 0 28px rgba(255, 123, 28, 0.45);
+    }
+
+    .ball-lost-title {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--orange);
+      letter-spacing: 0.12em;
+    }
+
+    .ball-lost-sub {
+      margin-top: 4px;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--gold);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Mobile Responsive Layout (390px: zero horizontal overflow + clean touch zones) */
+    @media (max-width: 820px) {
+      .top-scoreboard {
+        min-width: 0;
+        width: calc(100vw - 16px);
+        padding: 5px 10px 6px;
+        top: 6px;
+      }
+
+      .brand-title {
+        font-size: 13px;
+      }
+
+      .score-main {
+        font-size: 32px;
+      }
+
+      .meta-strip {
+        gap: 10px;
+        font-size: 11px;
+      }
+
+      .combo-banner {
+        top: 80px;
+        padding: 3px 10px;
+        max-width: calc(100vw - 16px);
+      }
+
+      .combo-title {
+        font-size: 13px;
+      }
+
+      .combo-sub {
+        font-size: 9.5px;
+      }
+
+      .wing {
+        top: 124px;
+        width: 124px;
+        gap: 6px;
+      }
+
+      .wing-left {
+        left: 6px;
+      }
+
+      .wing-right {
+        right: 6px;
+      }
+
+      .float-popup {
+        font-size: 12px;
+      }
+
+      .float-popup.big {
+        font-size: 13px;
+        padding: 2px 6px;
+        max-width: 88vw;
+      }
+
+      .hud-card {
+        padding: 6px 8px;
+        border-radius: 9px;
+      }
+
+      .card-label {
+        font-size: 9px;
+      }
+
+      .ball-label {
+        font-size: 13px;
+      }
+
+      .ball-dot {
+        width: 11px;
+        height: 11px;
+      }
+
+      .mult-value {
+        font-size: 24px;
+      }
+
+      .vortex-title {
+        font-size: 14px;
+      }
+
+      .vortex-pill {
+        font-size: 9px;
+        padding: 2px 5px;
+      }
+
+      .vortex-orbits-txt, .vortex-callout, .mode-name, .status-chip {
+        font-size: 10px;
+      }
+
+      .v-pip {
+        width: 9px;
+        height: 9px;
+      }
+
+      .perf-card {
+        display: none;
+      }
+
+      .bottom-bar {
+        left: 6px;
+        right: 6px;
+        bottom: 8px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+
+      .controls-group {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 6px;
+      }
+
+      .actions-group {
+        justify-content: center;
+        gap: 4px;
+      }
+
+      .hud-btn {
+        font-size: 10px;
+        padding: 8px 6px;
+        text-align: center;
+      }
+
+      .modal-card {
+        padding: 18px 14px;
+      }
+
+      .modal-title {
+        font-size: 30px;
+      }
+
+      .modal-hook {
+        font-size: 14px;
+      }
+
+      .modal-inventory {
+        font-size: 10px;
+      }
+
+      .over-score-val {
+        font-size: 36px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas" tabindex="0" aria-label="Neon Vortex 3D Pinball Playfield"></canvas>
+
+  <div id="hud-root">
+    <!-- Top-Center Scoreboard -->
+    <header class="top-scoreboard">
+      <div class="brand-row">
+        <span class="brand-title">NEON VORTEX</span>
+      </div>
+      <div id="hud-score" class="score-main">0</div>
+      <div class="meta-strip">
+        <span class="meta-jackpot">JACKPOT: <span id="hud-jackpot">500,000</span></span>
+        <span class="meta-best">HIGH SCORE: <span id="hud-best">0</span></span>
+      </div>
+    </header>
+
+    <div id="hud-combo-banner" class="combo-banner">
+      <div id="hud-combo-title" class="combo-title">SUPER BUMPER COMBO!</div>
+      <div id="hud-combo-sub" class="combo-sub"></div>
+    </div>
+
+    <!-- Left Wing HUD -->
+    <aside class="wing wing-left">
+      <section class="hud-card">
+        <div class="card-label">BALLS</div>
+        <div class="ball-row">
+          <span id="hud-ball-label" class="ball-label">BALL 1/3</span>
+          <span id="hud-ball-icons" class="ball-icons"></span>
+        </div>
+      </section>
+
+      <section class="hud-card">
+        <div class="card-label">MULTIPLIER</div>
+        <div class="mult-row">
+          <span id="hud-mult-value" class="mult-value tier-base">×1</span>
+          <span class="mult-cap">MAX ×12</span>
+        </div>
+      </section>
+
+      <section id="hud-vortex-card" class="hud-card vortex-card st-idle">
+        <div class="vortex-top">
+          <span id="hud-vortex-title" class="vortex-title">VORTEX ×1</span>
+          <span id="hud-vortex-status" class="vortex-pill st-idle">IDLE</span>
+        </div>
+        <div class="vortex-orbits-row">
+          <span id="hud-vortex-orbits" class="vortex-orbits-txt">ORBITS 0/5</span>
+          <span id="hud-vortex-pips" class="vortex-pips"></span>
+        </div>
+        <div id="hud-vortex-bank" class="vortex-callout idle">3 ORBITS BANK · 5 OVERLOAD</div>
+      </section>
+
+      <section class="hud-card">
+        <div class="tilt-row">
+          <span class="card-label">TILT</span>
+          <span class="tilt-ok">NORMAL</span>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Wing HUD -->
+    <aside class="wing wing-right">
+      <section id="hud-peri-card" class="hud-card mode-card">
+        <div class="card-label">MODE 1 · P-E-R LANES</div>
+        <div id="hud-peri-text" class="mode-name">LIGHT P · E · R</div>
+        <div class="bar-track"><div id="hud-peri-bar" class="bar-fill gold"></div></div>
+      </section>
+
+      <section id="hud-rush-card" class="hud-card mode-card">
+        <div class="card-label">MODE 2 · DROP TARGETS</div>
+        <div id="hud-rush-text" class="mode-name">DROP BANK -> RUSH</div>
+        <div class="bar-track"><div id="hud-rush-bar" class="bar-fill cyan"></div></div>
+        <div class="status-chips">
+          <div id="hud-ramp-combo" class="status-chip">RAMP READY (+1,500)</div>
+          <div id="hud-ball-saver" class="status-chip">BALL SAVER ARMED</div>
+        </div>
+      </section>
+
+      <section id="hud-plunger-meter" class="hud-card plunger-card">
+        <div class="plunger-tube">
+          <div class="plunger-skill-band"></div>
+          <div id="hud-plunger-fill" class="plunger-fill"></div>
+        </div>
+        <div class="plunger-info">
+          <div class="card-label">PLUNGER SPRING</div>
+          <div id="hud-plunger-tag" class="plunger-tag">HOLD SPACE</div>
+          <div class="plunger-hint">GOLD BAND = +5,000 SKILL SHOT</div>
+        </div>
+      </section>
+
+      <section class="hud-card perf-card">
+        <span>FPS: <span id="perf-fps" class="perf-val">60</span></span>
+        <span>WebGL <span class="perf-val">2.0</span></span>
+        <span>Three.js <span class="perf-val">r186</span></span>
+        <span>Draws: <span id="perf-draws" class="perf-val">96</span></span>
+      </section>
+    </aside>
+
+    <!-- 3D-Projected Floating Score Popups -->
+    <div id="floating-popups"></div>
+
+    <!-- Bottom Controls & Camera / Audio / Pause / Fullscreen -->
+    <footer class="bottom-bar">
+      <div class="controls-group">
+        <button id="btn-flip-left" class="hud-btn key-accent" type="button">[Z] LEFT FLIPPER</button>
+        <button id="btn-flip-right" class="hud-btn key-accent" type="button">[/] RIGHT FLIPPER</button>
+        <button id="btn-launch" class="hud-btn launch-accent" type="button">[SPACE] LAUNCH</button>
+      </div>
+      <div class="actions-group">
+        <button id="btn-cam" class="hud-btn" type="button">CAM: ISOMETRIC</button>
+        <button id="btn-audio" class="hud-btn" type="button">AUDIO: ON</button>
+        <button id="btn-pause" class="hud-btn" type="button">PAUSE</button>
+        <button id="btn-fullscreen" class="hud-btn" type="button">FULLSCREEN</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <div id="overlay-title" class="overlay visible">
+    <div class="modal-card">
+      <div class="modal-title">NEON VORTEX</div>
+      <p id="title-hook" class="modal-hook"></p>
+      <div id="title-inventory" class="modal-inventory"></div>
+      <div class="modal-controls-hint">[Z / ←] Left Flipper · [/ / →] Right Flipper · [SPACE] Plunger · [C] Camera · [P] Pause</div>
+      <div class="modal-actions">
+        <button id="btn-play" class="primary-btn" type="button">PLAY · SPACE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="overlay-pause" class="overlay">
+    <div class="modal-card">
+      <div class="modal-title">PAUSED</div>
+      <div id="pause-inventory" class="modal-inventory"></div>
+      <div class="audio-panel">
+        <div class="audio-toggle-row">
+          <button id="btn-pause-audio" class="hud-btn" type="button">AUDIO: ON</button>
+          <button id="btn-pause-bgm" class="hud-btn" type="button">BGM: ON</button>
+        </div>
+        <label class="audio-slider-row">
+          <span>SFX VOL</span>
+          <input id="slider-sfx" type="range" min="0" max="100" value="92">
+          <span id="val-sfx" class="audio-vol-val">92%</span>
+        </label>
+        <label class="audio-slider-row">
+          <span>BGM VOL</span>
+          <input id="slider-bgm" type="range" min="0" max="100" value="26">
+          <span id="val-bgm" class="audio-vol-val">26%</span>
+        </label>
+      </div>
+      <div class="modal-controls-hint">Press [P] or [ESC] to Resume · [C] Camera · [M] Audio · [R] Restart</div>
+      <div class="modal-actions">
+        <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+        <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ball Lost Toast -->
+  <div id="overlay-ball-lost" class="overlay overlay-passive">
+    <div class="ball-lost-toast">
+      <div class="ball-lost-title">BALL DRAINED</div>
+      <div id="ball-lost-bonus" class="ball-lost-sub">BONUS +0</div>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="overlay-over" class="overlay overlay-over-pos">
+    <div class="modal-card compact-over">
+      <div class="modal-title">GAME OVER</div>
+      <div class="over-stats">
+        <div class="card-label">FINAL SCORE</div>
+        <div id="over-score" class="over-score-val">0</div>
+        <div class="over-best-row">HIGH SCORE: <span id="over-best">0</span></div>
+        <div id="over-new-best" class="new-best-badge">NEW BEST!</div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-play-again" class="primary-btn" type="button">PLAY AGAIN · SPACE</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

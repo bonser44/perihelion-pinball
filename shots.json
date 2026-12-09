@@ -1,0 +1,6 @@
+[
+  { "name": "1-cover.jpg", "query": "?shot=cover&seed=7" },
+  { "name": "2-perihelion-mode.jpg", "query": "?shot=mode&seed=7" },
+  { "name": "3-launch.jpg", "query": "?shot=launch&seed=7" },
+  { "name": "4-game-over.jpg", "query": "?shot=over&seed=7" }
+]
