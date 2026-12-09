@@ -1,5 +1,5 @@
 // Left and right pinball flippers built with Cannon-es HingeConstraint, motor drive,
-// and strict angular limit constraints (~36 ms snap up, hold, ~59 ms release).
+// and strict angular limit constraints (~18 ms snap up, hold, ~30 ms release).
 import * as CANNON from '../vendor/cannon-es/cannon-es.min.js';
 import { PHYSICS, TABLE } from './config.js';
 import { GROUP_BALL, GROUP_FLIPPER } from './physicsWorld.js';
@@ -62,7 +62,7 @@ function buildFlipperSide(world, flipperMat, side) {
     maxForce: 1e6,
   });
   hinge.enableMotor();
-  hinge.setMotorMaxForce(4800);
+  hinge.setMotorMaxForce(9600);
   hinge.setMotorSpeed(0);
   world.addConstraint(hinge);
 
@@ -195,7 +195,7 @@ export function createFlippers(physics) {
 
     const lever = Math.min(TABLE.flippers.length, Math.hypot(dx, dz));
     const ratio = 0.40 + 0.60 * (lever / TABLE.flippers.length);
-    const targetSpeed = (12.6 + 10.6 * ratio);
+    const targetSpeed = (25.2 + 21.2 * ratio);
     const curVn = ballBody.velocity.x * nx + ballBody.velocity.z * nz;
     if (curVn < targetSpeed) {
       const add = targetSpeed - curVn;

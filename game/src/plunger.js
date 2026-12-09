@@ -41,10 +41,10 @@ export function createPlunger() {
   }
 
   function computeLaunchSpeed(charge) {
-    // Hooke's Law elastic potential: F = k * x -> impulse maps charge [0..1] to 6.2..19.4 u/s
+    // Hooke's Law elastic potential: F = k * x -> impulse maps charge [0..1] to 12.4..38.8 u/s
     const x = charge * state.maxCompression;
     const springForce = PHYSICS.plungerSpringK * x;
-    return 6.2 + (springForce / (PHYSICS.plungerSpringK * state.maxCompression)) * 13.2;
+    return 12.4 + (springForce / (PHYSICS.plungerSpringK * state.maxCompression)) * 26.4;
   }
 
   function step(held, ballBody, gateBody, rng, dt) {
@@ -102,7 +102,7 @@ export function createPlunger() {
       state.charging = false;
       state.charge = 0;
       // Spring snaps forward with elastic rebound velocity
-      state.springVel = -10.5 * c;
+      state.springVel = -16.0 * c;
 
       ballBody.position.set(TABLE.plungerX, PHYSICS.ballRadius, TABLE.plungerRestZ - 0.03);
       ballBody.velocity.set(rng.range(-0.05, 0.05), 0, -speed);
