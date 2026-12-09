@@ -169,7 +169,12 @@ export function createSimulation(seed = 7) {
           }
         }
       } else if (ud.kind === 'flipper') {
-        flippers.boostBallOnHit(ud.side, ball);
+        const hit = flippers.boostBallOnHit(ud.side, ball);
+        if (hit) {
+          emitSparks(hit.x, hit.z, 0xffd23f, Math.round(9 + hit.ratio * 7), 0.22);
+          emitAudio('flipperHit', hit.ratio);
+          triggerShake(0.032 + hit.ratio * 0.028, 0.085);
+        }
       }
     }
     pendingHits.length = 0;
@@ -268,13 +273,17 @@ export function createSimulation(seed = 7) {
 
     for (let s = 0; s < substeps; s++) {
       const flipEvents = flippers.preStep(input.leftFlipper, input.rightFlipper, subDt);
-      if (s === 0) {
-        for (const fe of flipEvents) emitAudio(fe.type);
-      }
+      for (const fe of flipEvents) emitAudio(fe.type);
 
       if (!ramp.state.active) {
         physics.world.step(subDt);
         flippers.postStep();
+        const sweptHits = flippers.resolveSweptHits(ball);
+        for (const hit of sweptHits) {
+          emitSparks(hit.x, hit.z, 0xffd23f, Math.round(9 + hit.ratio * 7), 0.22);
+          emitAudio('flipperHit', hit.ratio);
+          triggerShake(0.032 + hit.ratio * 0.028, 0.085);
+        }
         processPendingHits();
 
         // Keep ball planted smoothly on playfield y = R and clamp top velocity

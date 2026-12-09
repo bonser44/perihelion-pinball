@@ -924,7 +924,7 @@ export function createScene3D(canvas, options = {}) {
     hub.position.set(0, (TABLE.flippers.height + 0.06) * 0.5, 0);
     grp.add(hub);
 
-    return grp;
+    return { grp, bodyMat, stripeMat };
   };
   const leftFlipperMesh = buildFlipperVisual('left');
   const rightFlipperMesh = buildFlipperVisual('right');
@@ -1172,9 +1172,16 @@ export function createScene3D(canvas, options = {}) {
       trailInstanced.instanceMatrix.needsUpdate = true;
     }
 
-    // 2. Sync flippers
-    leftFlipperMesh.rotation.y = sim.flippers.left.angle;
-    rightFlipperMesh.rotation.y = sim.flippers.right.angle;
+    // 2. Sync flippers + brief snap/impact neon flash
+    const syncFlipperVis = (vis, st) => {
+      vis.grp.rotation.y = st.angle;
+      const fl = st.flash || 0;
+      vis.bodyMat.emissiveIntensity = 0.42 + fl * 1.45;
+      vis.stripeMat.emissiveIntensity = 0.28 + fl * 1.65;
+      vis.stripeMat.emissive.setHex(fl > 0.45 ? 0xffe488 : 0xdde8ff);
+    };
+    syncFlipperVis(leftFlipperMesh, sim.flippers.left);
+    syncFlipperVis(rightFlipperMesh, sim.flippers.right);
 
     // 3. Sync Hooke spring plunger compression
     const comp = sim.plunger.state.springOffset;

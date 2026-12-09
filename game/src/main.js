@@ -110,9 +110,29 @@ export function runGame(seed, initialCam, canvas) {
     },
   });
 
+  let lastTs = performance.now();
+  let accumulator = 0;
+  let fpsSmooth = 60;
+  let lastDrawCalls = 96;
+
+  function flushAudio() {
+    const sounds = sim.drainAudioQueue();
+    for (const s of sounds) {
+      audio.playSound(s.id, s.extra);
+    }
+  }
+
   const input = createInput(canvas, {
     onUserGesture: () => audio.unlock(),
     onBlurPause: () => sim.pauseGame(),
+    onFlipperPress: () => {
+      // Zero-frame response: step physics & fire solenoid SFX immediately on click/key press
+      if (sim.state.mode !== 'PLAYING' && sim.state.mode !== 'BALL_LOST') return;
+      const snap = input.snapshot();
+      sim.step(snap, PHYSICS.fixedDt);
+      accumulator = Math.max(-PHYSICS.fixedDt, accumulator - PHYSICS.fixedDt);
+      flushAudio();
+    },
   }, false);
 
   input.bindTouchControl(hud.el.touchLeft, 'left');
@@ -153,11 +173,6 @@ export function runGame(seed, initialCam, canvas) {
     }),
   };
 
-  let lastTs = performance.now();
-  let accumulator = 0;
-  let fpsSmooth = 60;
-  let lastDrawCalls = 96;
-
   function frame(now) {
     const rawDt = Math.min(0.1, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
@@ -186,15 +201,12 @@ export function runGame(seed, initialCam, canvas) {
         accumulator -= stepDt;
         steps++;
       }
-    } else if (snap.startPressed || snap.pausePressed || snap.restartPressed) {
+    } else if (snap.startPressed || snap.pausePressed || snap.restartPressed || snap.leftFlipPressed || snap.rightFlipPressed) {
       sim.step(snap, stepDt);
     }
 
     // Play queued procedural WebAudio SFX & toggle synthwave BGM
-    const sounds = sim.drainAudioQueue();
-    for (const s of sounds) {
-      audio.playSound(s.id, s.extra);
-    }
+    flushAudio();
     audio.setBgmActive(sim.state.mode === 'PLAYING');
 
     // Sync 3D meshes & render via Bloom + SMAA EffectComposer

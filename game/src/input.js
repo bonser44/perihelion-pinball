@@ -20,13 +20,37 @@ export function createInput(canvas, callbacks = {}, disabled = false) {
     restartPressed: false,
     cameraPressed: false,
     mutePressed: false,
+    leftFlipLatched: false,
+    rightFlipLatched: false,
   };
+
+  // Cached canvas bounds to avoid forced synchronous layout reflow on every mouse click
+  let cachedLeft = 0;
+  let cachedWidth = Math.max(1, window.innerWidth || 1280);
+  function refreshCanvasBounds() {
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    cachedLeft = rect.left;
+    cachedWidth = Math.max(1, rect.width || window.innerWidth || 1280);
+  }
+  refreshCanvasBounds();
 
   function releaseAll() {
     held.clear();
     touchState.left = false;
     touchState.right = false;
     touchState.launch = false;
+    mouseLeftHeld = false;
+    mouseRightHeld = false;
+    mouseLaunchHeld = false;
+    oneShot.leftFlipLatched = false;
+    oneShot.rightFlipLatched = false;
+  }
+
+  function triggerFlipperPress(side) {
+    if (side === 'left') oneShot.leftFlipLatched = true;
+    else if (side === 'right') oneShot.rightFlipLatched = true;
+    if (callbacks.onFlipperPress) callbacks.onFlipperPress(side);
   }
 
   function onKeyDown(e) {
@@ -34,9 +58,12 @@ export function createInput(canvas, callbacks = {}, disabled = false) {
     if (PREVENT_KEYS.has(e.code)) e.preventDefault();
     if (callbacks.onUserGesture) callbacks.onUserGesture();
 
+    const wasHeld = held.has(e.code);
     held.add(e.code);
-    if (e.repeat) return;
+    if (e.repeat || wasHeld) return;
 
+    if (e.code === 'KeyZ' || e.code === 'ArrowLeft') triggerFlipperPress('left');
+    if (e.code === 'Slash' || e.code === 'ArrowRight') triggerFlipperPress('right');
     if (e.code === 'Space' || e.code === 'Enter') oneShot.startPressed = true;
     if (e.code === 'KeyP' || e.code === 'Escape') oneShot.pausePressed = true;
     if (e.code === 'KeyR') oneShot.restartPressed = true;
@@ -71,26 +98,37 @@ export function createInput(canvas, callbacks = {}, disabled = false) {
   function onPointerDown(e) {
     if (disabled) return;
     if (e.target !== canvas) return;
+    e.preventDefault();
     if (callbacks.onUserGesture) callbacks.onUserGesture();
-    canvas.focus({ preventScroll: true });
+    if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
 
-    const rect = canvas.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const nx = (e.clientX - cachedLeft) / cachedWidth;
 
     if (e.pointerType === 'touch') {
       if (nx > 0.78) touchState.launch = true;
-      else if (nx < 0.5) touchState.left = true;
-      else touchState.right = true;
+      else if (nx < 0.5) {
+        const fresh = !touchState.left;
+        touchState.left = true;
+        if (fresh) triggerFlipperPress('left');
+      } else {
+        const fresh = !touchState.right;
+        touchState.right = true;
+        if (fresh) triggerFlipperPress('right');
+      }
       return;
     }
 
     if (e.button === 2) {
+      const fresh = !mouseRightHeld;
       mouseRightHeld = true;
+      if (fresh) triggerFlipperPress('right');
     } else if (e.button === 0) {
       if (nx > 0.80) {
         mouseLaunchHeld = true;
       } else {
+        const fresh = !mouseLeftHeld;
         mouseLeftHeld = true;
+        if (fresh) triggerFlipperPress('left');
       }
       oneShot.startPressed = true;
     }
@@ -119,8 +157,9 @@ export function createInput(canvas, callbacks = {}, disabled = false) {
     window.addEventListener('keydown', onKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('resize', refreshCanvasBounds, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
-    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
     canvas.addEventListener('contextmenu', onContextMenu);
@@ -131,8 +170,10 @@ export function createInput(canvas, callbacks = {}, disabled = false) {
     const down = (e) => {
       e.preventDefault();
       if (callbacks.onUserGesture) callbacks.onUserGesture();
+      const fresh = !touchState[key];
       touchState[key] = true;
       el.classList.add('active');
+      if (fresh && (key === 'left' || key === 'right')) triggerFlipperPress(key);
     };
     const up = (e) => {
       e.preventDefault();
@@ -147,20 +188,24 @@ export function createInput(canvas, callbacks = {}, disabled = false) {
 
   function snapshot() {
     const snap = {
-      leftFlipper: held.has('KeyZ') || held.has('ArrowLeft') || mouseLeftHeld || touchState.left,
-      rightFlipper: held.has('Slash') || held.has('ArrowRight') || mouseRightHeld || touchState.right,
+      leftFlipper: held.has('KeyZ') || held.has('ArrowLeft') || mouseLeftHeld || touchState.left || oneShot.leftFlipLatched,
+      rightFlipper: held.has('Slash') || held.has('ArrowRight') || mouseRightHeld || touchState.right || oneShot.rightFlipLatched,
       launchHeld: held.has('Space') || held.has('ArrowDown') || mouseLaunchHeld || touchState.launch,
       startPressed: oneShot.startPressed,
       pausePressed: oneShot.pausePressed,
       restartPressed: oneShot.restartPressed,
       cameraPressed: oneShot.cameraPressed,
       mutePressed: oneShot.mutePressed,
+      leftFlipPressed: oneShot.leftFlipLatched,
+      rightFlipPressed: oneShot.rightFlipLatched,
     };
     oneShot.startPressed = false;
     oneShot.pausePressed = false;
     oneShot.restartPressed = false;
     oneShot.cameraPressed = false;
     oneShot.mutePressed = false;
+    oneShot.leftFlipLatched = false;
+    oneShot.rightFlipLatched = false;
     return snap;
   }
 

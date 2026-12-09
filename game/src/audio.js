@@ -236,13 +236,25 @@ export function createAudio(disabled = false) {
 
     switch (id) {
       case 'flipperUp':
-        // 1. Flipper: sharp mechanical click/thwack
-        tone('triangle', 152, 84, 0.065, 0.28);
-        noiseBurst(0.016, 0.17, 1800);
+        // 1. Flipper solenoid snap-up: punchy low-end thump + crisp mechanical clack
+        tone('sine', 195, 58, 0.075, 0.42);
+        tone('triangle', 270, 96, 0.068, 0.36);
+        noiseBurst(0.024, 0.28, 2200, 0, sfxGain, 'bandpass');
+        noiseBurst(0.014, 0.20, 3600, 0, sfxGain, 'highpass');
         break;
       case 'flipperDown':
-        tone('triangle', 92, 66, 0.042, 0.13);
+        // Crisp mechanical return stop
+        tone('triangle', 110, 62, 0.048, 0.20);
+        noiseBurst(0.014, 0.11, 1400, 0, sfxGain, 'bandpass');
         break;
+      case 'flipperHit': {
+        // Solid steel-ball-on-blade THWACK scaled by lever power (0.4..1.0)
+        const pwr = Math.max(0.4, Math.min(1.0, Number(extra) || 0.75));
+        tone('sine', 168 + pwr * 42, 48, 0.085, 0.36 + pwr * 0.14);
+        tone('triangle', 420 + pwr * 180, 155, 0.055, 0.22 + pwr * 0.10);
+        noiseBurst(0.026, 0.22 + pwr * 0.12, 2600 + pwr * 800, 0, sfxGain, 'bandpass');
+        break;
+      }
       case 'bumper': {
         // 2. Bumper: deep thunk + pitch rising per consecutive bumper combo
         const isObj = extra && typeof extra === 'object';
