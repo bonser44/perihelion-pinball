@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.min
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.min.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.min.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.min.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.min.js';
 import { CAMERAS, PALETTE, PHYSICS, TABLE } from './config.js';
 
 function createGlowSpriteTexture() {
@@ -425,17 +426,43 @@ export function createScene3D(canvas, options = {}) {
   playfieldMesh.receiveShadow = true;
   tableGroup.add(playfieldMesh);
 
-  // Dark brushed-metal arcade cabinet base matching rounded upper arch silhouette (zero corner overhang)
-  const lowerSlab = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.56, 5.96), metalMat);
-  lowerSlab.position.set(0, -0.30, 1.38);
-  tableGroup.add(lowerSlab);
+  // Static geometry batching helpers (reduces draw calls while keeping visuals identical)
+  const normGeom = (g) => {
+    const out = g.index ? g.toNonIndexed() : g.clone();
+    for (const k of Object.keys(out.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') out.deleteAttribute(k);
+    }
+    out.clearGroups();
+    return out;
+  };
+  const placeGeom = (g, x, y, z, rx = 0, ry = 0) => {
+    if (rx) g.rotateX(rx);
+    if (ry) g.rotateY(ry);
+    g.translate(x, y, z);
+    const out = normGeom(g);
+    g.dispose();
+    return out;
+  };
+  const staticMetal = [];
+  const staticChrome = [];
+  const staticChromeShadow = [];
+  const staticNeonCyan = [];
+  const staticNeonMag = [];
+  const staticNeonStrip = [];
+  const staticSlots = [];
+  const batchMap = new Map([
+    [metalMat, staticMetal],
+    [neonCyanMat, staticNeonCyan],
+    [neonMagentaMat, staticNeonMag],
+    [neonStripMat, staticNeonStrip],
+  ]);
 
-  const upperSlab = new THREE.Mesh(
+  // Cabinet base slabs matching rounded upper arch silhouette
+  staticMetal.push(placeGeom(new THREE.BoxGeometry(5.32, 0.56, 5.96), 0, -0.30, 1.38));
+  staticMetal.push(placeGeom(
     new THREE.CylinderGeometry(TABLE.arch.radius + 0.36, TABLE.arch.radius + 0.36, 0.56, 36, 1, false, -Math.PI * 0.5, Math.PI),
-    metalMat,
-  );
-  upperSlab.position.set(TABLE.arch.cx, -0.30, TABLE.arch.cz);
-  tableGroup.add(upperSlab);
+    TABLE.arch.cx, -0.30, TABLE.arch.cz,
+  ));
 
   const addWallMesh = (x1, z1, x2, z2, thick, h, mat, yBase = 0, neonTopMat = null) => {
     const dx = x2 - x1;
@@ -443,41 +470,45 @@ export function createScene3D(canvas, options = {}) {
     const len = Math.hypot(dx, dz);
     if (len < 1e-4) return;
     const angle = Math.atan2(-dz, dx);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len + 0.03, h, thick), mat);
-    mesh.position.set((x1 + x2) * 0.5, yBase + h * 0.5, (z1 + z2) * 0.5);
-    mesh.rotation.y = angle;
-    mesh.receiveShadow = true;
-    tableGroup.add(mesh);
+    const mx = (x1 + x2) * 0.5;
+    const mz = (z1 + z2) * 0.5;
+    const wallBox = new THREE.BoxGeometry(len + 0.03, h, thick);
+    const targetBatch = batchMap.get(mat);
+    if (targetBatch) {
+      targetBatch.push(placeGeom(wallBox, mx, yBase + h * 0.5, mz, 0, angle));
+    } else {
+      const mesh = new THREE.Mesh(wallBox, mat);
+      mesh.position.set(mx, yBase + h * 0.5, mz);
+      mesh.rotation.y = angle;
+      mesh.receiveShadow = true;
+      tableGroup.add(mesh);
+    }
 
     if (neonTopMat) {
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(len + 0.02, 0.032, thick * 0.55), neonTopMat);
-      trim.position.set((x1 + x2) * 0.5, yBase + h + 0.016, (z1 + z2) * 0.5);
-      trim.rotation.y = angle;
-      tableGroup.add(trim);
+      const trimBox = new THREE.BoxGeometry(len + 0.02, 0.032, thick * 0.55);
+      const trimBatch = batchMap.get(neonTopMat);
+      if (trimBatch) {
+        trimBatch.push(placeGeom(trimBox, mx, yBase + h + 0.016, mz, 0, angle));
+      } else {
+        const trim = new THREE.Mesh(trimBox, neonTopMat);
+        trim.position.set(mx, yBase + h + 0.016, mz);
+        trim.rotation.y = angle;
+        tableGroup.add(trim);
+      }
     }
   };
 
-  // Left & Right outer cabinet walls + neon rails
+  // Outer cabinet walls, front trough, and semicircular upper arch
   addWallMesh(-2.46, -1.62, -2.46, 4.30, 0.32, 0.48, metalMat, 0, neonStripMat);
   addWallMesh(2.46, -1.62, 2.46, 4.30, 0.32, 0.48, metalMat, 0, neonStripMat);
-  // Bottom front wall enclosing drain trough
   addWallMesh(-2.55, 4.26, 2.55, 4.26, 0.24, 0.42, metalMat, 0, neonMagentaMat);
 
-  // Single seamless extruded semicircular upper arch wall (1 draw call instead of 32!)
   const archShape = new THREE.Shape();
   archShape.absarc(0, 0, TABLE.arch.radius + 0.32, 0, Math.PI, false);
   archShape.absarc(0, 0, TABLE.arch.radius, Math.PI, 0, true);
   archShape.closePath();
-  const archGeom = new THREE.ExtrudeGeometry(archShape, {
-    depth: 0.48,
-    bevelEnabled: false,
-    curveSegments: 32,
-  });
-  archGeom.rotateX(-Math.PI / 2);
-  const archWallMesh = new THREE.Mesh(archGeom, metalMat);
-  archWallMesh.position.set(TABLE.arch.cx, 0, TABLE.arch.cz);
-  archWallMesh.receiveShadow = true;
-  tableGroup.add(archWallMesh);
+  const archGeom = new THREE.ExtrudeGeometry(archShape, { depth: 0.48, bevelEnabled: false, curveSegments: 32 });
+  staticMetal.push(placeGeom(archGeom, TABLE.arch.cx, 0, TABLE.arch.cz, -Math.PI / 2));
 
   const archPts = [];
   for (let i = 0; i <= 32; i++) {
@@ -489,29 +520,28 @@ export function createScene3D(canvas, options = {}) {
     ));
   }
   const archTrimCurve = new THREE.CatmullRomCurve3(archPts);
-  const archTrimMesh = new THREE.Mesh(new THREE.TubeGeometry(archTrimCurve, 36, 0.028, 8, false), neonCyanMat);
-  tableGroup.add(archTrimMesh);
+  const archTrimGeom = new THREE.TubeGeometry(archTrimCurve, 36, 0.028, 8, false);
+  staticNeonCyan.push(normGeom(archTrimGeom));
+  archTrimGeom.dispose();
 
-  // Plunger divider wall W-DIV + rounded chrome cap
+  // Plunger divider wall, chrome cap, and shooter gate
   addWallMesh(TABLE.dividerX, TABLE.dividerTopZ, TABLE.dividerX, 4.18, 0.064, 0.34, metalMat, 0, neonOrangeMat);
-  const divCap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.38, 12), chromeMat);
-  divCap.position.set(TABLE.dividerX, 0.19, TABLE.dividerTopZ);
-  tableGroup.add(divCap);
-
-  // One-way shooter gate wire (visual brass/cyan flap)
+  staticChrome.push(placeGeom(new THREE.CylinderGeometry(0.045, 0.045, 0.38, 12), TABLE.dividerX, 0.19, TABLE.dividerTopZ));
   addWallMesh(TABLE.gate.ax, TABLE.gate.az, TABLE.gate.bx, TABLE.gate.bz, 0.02, 0.28, neonCyanMat, 0.05, null);
 
   // Inlane dividers & angled flipper feed rails
+  const seenInlanePosts = new Set();
   for (const seg of TABLE.inlanes) {
     addWallMesh(seg.x1, seg.z1, seg.x2, seg.z2, 0.056, 0.24, metalMat, 0, neonCyanMat);
     for (const [px, pz] of [[seg.x1, seg.z1], [seg.x2, seg.z2]]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.28, 12), chromeMat);
-      post.position.set(px, 0.14, pz);
-      tableGroup.add(post);
+      const k = `${px},${pz}`;
+      if (seenInlanePosts.has(k)) continue;
+      seenInlanePosts.add(k);
+      staticChrome.push(placeGeom(new THREE.CylinderGeometry(0.042, 0.046, 0.28, 12), px, 0.14, pz));
     }
   }
 
-  // Lower apron funnels & recessed dark drain pit framing center drain gap + outlanes
+  // Lower apron funnels & recessed dark drain pit
   addWallMesh(-2.30, 3.48, -1.06, 4.24, 0.12, 0.26, metalMat, 0, neonMagentaMat);
   addWallMesh(1.90, 3.48, 0.66, 4.24, 0.12, 0.26, metalMat, 0, neonMagentaMat);
   const drainPit = new THREE.Mesh(
@@ -521,7 +551,6 @@ export function createScene3D(canvas, options = {}) {
   drainPit.rotation.x = -Math.PI / 2;
   drainPit.position.set(-0.20, 0.004, 3.88);
   tableGroup.add(drainPit);
-  // Subtle glowing red drain caution bars right under the center flipper gap
   const drainWarn = new THREE.Mesh(
     new THREE.BoxGeometry(0.92, 0.015, 0.04),
     new THREE.MeshStandardMaterial({ color: 0x440812, emissive: 0xff2848, emissiveIntensity: 1.7 }),
@@ -531,13 +560,8 @@ export function createScene3D(canvas, options = {}) {
 
   // Rollover lane posts POST-1..4
   for (const p of TABLE.posts) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r * 1.15, 0.30, 14), chromeMat);
-    post.position.set(p.x, 0.15, p.z);
-    post.castShadow = true;
-    tableGroup.add(post);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(p.r * 1.1, 10, 8), neonCyanMat);
-    cap.position.set(p.x, 0.31, p.z);
-    tableGroup.add(cap);
+    staticChromeShadow.push(placeGeom(new THREE.CylinderGeometry(p.r, p.r * 1.15, 0.30, 14), p.x, 0.15, p.z));
+    staticNeonCyan.push(placeGeom(new THREE.SphereGeometry(p.r * 1.1, 10, 8), p.x, 0.31, p.z));
   }
 
   // Rollover lane lamps P, E, R (crisp lit vs unlit textures + glowing rings)
@@ -784,9 +808,7 @@ export function createScene3D(canvas, options = {}) {
   for (const u of [0.28, 0.56, 0.84]) {
     const p = rampCurve.getPoint(u);
     const h = Math.max(0.08, p.y - 0.08);
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, h, 8), chromeMat);
-    pillar.position.set(p.x, h * 0.5, p.z);
-    tableGroup.add(pillar);
+    staticChrome.push(placeGeom(new THREE.CylinderGeometry(0.026, 0.036, h, 8), p.x, h * 0.5, p.z));
   }
 
   // Neon archway over ramp mouth (-1.70, 0.42) so entry reads clearly
@@ -799,17 +821,9 @@ export function createScene3D(canvas, options = {}) {
   rampGateArch.position.set(-1.70, 0.14, 0.42);
   tableGroup.add(rampGateArch);
 
-  // =========================================================================
-  // 3 DROP TARGETS (DT-1..3) on right wall
-  // =========================================================================
+  // 3 Drop Targets (DT-1..3) on right wall
   const targetVisuals = TABLE.dropTargets.map((dt) => {
-    // Recessed playfield slot housing
-    const slot = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.02, dt.d + 0.05),
-      new THREE.MeshStandardMaterial({ color: 0x140d18, emissive: 0xff4518, emissiveIntensity: 0.35 }),
-    );
-    slot.position.set(dt.x, 0.008, dt.z);
-    tableGroup.add(slot);
+    staticSlots.push(placeGeom(new THREE.BoxGeometry(0.14, 0.02, dt.d + 0.05), dt.x, 0.008, dt.z));
 
     const bladeMat = new THREE.MeshStandardMaterial({
       color: 0xe62e18,
@@ -875,16 +889,31 @@ export function createScene3D(canvas, options = {}) {
 
     // 3 chrome posts at vertices
     for (const pt of [s.a, s.b, s.c]) {
-      const pMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.30, 12), chromeMat);
-      pMesh.position.set(pt.x, 0.15, pt.z);
-      tableGroup.add(pMesh);
-      const pCap = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), neonCyanMat);
-      pCap.position.set(pt.x, 0.30, pt.z);
-      tableGroup.add(pCap);
+      staticChrome.push(placeGeom(new THREE.CylinderGeometry(0.052, 0.058, 0.30, 12), pt.x, 0.15, pt.z));
+      staticNeonCyan.push(placeGeom(new THREE.SphereGeometry(0.054, 10, 8), pt.x, 0.30, pt.z));
     }
 
     return { bodyMat, rubberMat };
   });
+
+  // Flush merged static meshes into tableGroup (1 draw call per material batch)
+  const addMerged = (geoms, mat, castShadow = false, receiveShadow = false) => {
+    if (!geoms.length) return;
+    const merged = mergeGeometries(geoms, false);
+    for (const g of geoms) g.dispose();
+    if (!merged) return;
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = castShadow;
+    m.receiveShadow = receiveShadow;
+    tableGroup.add(m);
+  };
+  addMerged(staticMetal, metalMat, false, true);
+  addMerged(staticChrome, chromeMat);
+  addMerged(staticChromeShadow, chromeMat, true, false);
+  addMerged(staticNeonCyan, neonCyanMat);
+  addMerged(staticNeonMag, neonMagentaMat);
+  addMerged(staticNeonStrip, neonStripMat);
+  addMerged(staticSlots, new THREE.MeshStandardMaterial({ color: 0x140d18, emissive: 0xff4518, emissiveIntensity: 0.35 }));
 
   // =========================================================================
   // 2 FLIPPERS (FL-L, FL-R) — bright arcade red + white + glowing trim
