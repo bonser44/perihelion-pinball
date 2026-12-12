@@ -22,6 +22,14 @@ An original, offline-first 3D Neon Synthwave arcade pinball game built with **Th
 
 ---
 
+## Final Result
+
+- **Final Placement:** **#136 of 201** in bounty `best-pinball-game-20261208-1600` (score **455.636**) — outside the Top 50 prize zone, no prize.
+- **Round Journey:** Round 1 **#34/102** → Round 2 **#85/141** (score `487.635`) → Round 3 **#98/169** → Final **#136/201** (score `455.636`).
+- **Status:** Bounty closed (final reveal **2026-12-11 23:00 WIB**). No further updates planned.
+
+---
+
 ## Central Mechanic — THE VORTEX
 
 At the heart of the playfield (`x = -0.20, z = +0.95`, capture radius `0.90` units) spins a luminous 3D neon energy portal:
